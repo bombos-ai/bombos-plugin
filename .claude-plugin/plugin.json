@@ -1,0 +1,22 @@
+{
+  "name": "bombos",
+  "version": "0.15.0",
+  "description": "Sends your Claude Code sessions to Bombos, so it learns how you work.",
+  "author": { "name": "Bombos" },
+  "homepage": "https://bombos.ai",
+  "userConfig": {
+    "url": {
+      "type": "string",
+      "title": "Bombos URL",
+      "description": "Where your Bombos is, e.g. https://app.bombos.ai/api",
+      "required": true
+    },
+    "token": {
+      "type": "string",
+      "title": "Personal token",
+      "description": "The token you made on the Tokens page of Bombos (<Bombos address>/memory/tokens)",
+      "sensitive": true,
+      "required": true
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "bombos",
+  "owner": { "name": "Bombos" },
+  "plugins": [
+    {
+      "name": "bombos",
+      "source": "./",
+      "description": "Sends your Claude Code sessions to Bombos, so it learns how you work."
+    }
+  ]
+}

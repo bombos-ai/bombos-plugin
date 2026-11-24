@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "memory": {
+      "type": "http",
+      "url": "${user_config.url}/doorway/mcp",
+      "headers": {
+        "Authorization": "Bearer ${user_config.token}"
+      }
+    },
+    "library": {
+      "type": "http",
+      "url": "${user_config.url}/doorway/library/mcp",
+      "headers": {
+        "Authorization": "Bearer ${user_config.token}"
+      }
+    }
+  }
+}

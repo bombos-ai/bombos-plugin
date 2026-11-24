@@ -1,0 +1,78 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Bombos for claude.ai</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="img/logo.png" alt="Bombos" class="logo">
+    <span class="sub">for claude.ai</span>
+    <span id="conn" class="pill"></span>
+  </header>
+
+  <details id="setup" class="card">
+    <summary>Connection</summary>
+    <label for="url">Bombos URL</label>
+    <input id="url" type="text" placeholder="http://127.0.0.1:8765/api">
+    <label for="token">Personal token</label>
+    <input id="token" type="password">
+    <div class="note">Make one on the Tokens page of Bombos: &lt;Bombos address&gt;/memory/tokens</div>
+    <label for="org">claude.ai organisation</label>
+    <select id="org"><option value="">(first one)</option></select>
+    <div class="row">
+      <button id="test" class="primary">Save and test</button>
+      <button id="save">Save</button>
+      <button id="loadOrgs">Load organisations</button>
+    </div>
+    <div id="testResult" class="note"></div>
+  </details>
+
+  <section class="card">
+    <div class="head">
+      <h2>Live sync</h2>
+      <label class="switch"><input id="live" type="checkbox"><span></span></label>
+    </div>
+    <p class="hint">Sends each chat that changes from now on, once it has been quiet for 10 minutes. Checks every 20 minutes.</p>
+    <div id="now" class="now"></div>
+    <div class="stats">
+      <div class="stat" id="tSent"><b id="nSent">0</b><span>sent</span></div>
+      <div class="stat" id="tAlready"><b id="nAlready">0</b><span>already in</span></div>
+      <div class="stat warn" id="tRefused"><b id="nRefused">0</b><span>refused</span></div>
+      <div class="stat bad" id="tErrors"><b id="nErrors">0</b><span>failed</span></div>
+    </div>
+    <div id="refused"></div>
+    <button id="retry" class="wide" hidden></button>
+  </section>
+
+  <section class="card">
+    <h2>Past chats</h2>
+    <p class="hint">Pick which chats, count them and see the cost. Nothing is sent until you confirm.</p>
+    <div class="row pick">
+      <label>Changed since<input id="since" type="date"></label>
+      <label>At most<input id="max" type="number" min="1" placeholder="all"></label>
+    </div>
+    <button id="count" class="primary wide">Count and estimate the cost</button>
+    <div id="past"></div>
+    <div class="row">
+      <button id="send" class="primary" hidden></button>
+      <button id="cancel" hidden>Cancel</button>
+    </div>
+  </section>
+
+  <details id="privacy" class="card">
+    <summary>Private or public, per project</summary>
+    <p class="hint">Public chats feed your team's memory; private ones only yours. We recommend public; the privacy classifier catches the sensitive stuff.</p>
+    <div id="sides"></div>
+    <div id="privacyResult" class="note"></div>
+  </details>
+
+  <details class="card">
+    <summary>Log</summary>
+    <div id="log"></div>
+  </details>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

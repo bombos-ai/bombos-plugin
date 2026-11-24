@@ -1,0 +1,102 @@
+/* Bombos brand tokens, from the web app's theme (src/web/src/app/theme/bombos-theme.css).
+   No webfonts are fetched: the extension talks to claude.ai and your Bombos only. */
+:root {
+  --honey-100: #FFF4D6; --honey-200: #FFE7A3; --honey-400: #FBC22E; --honey-500: #F2B109;
+  --honey-600: #C8890C; --honey-800: #6F4C09;
+  --ink-100: #F0EADD; --ink-200: #E2DACB; --ink-400: #9C9388; --ink-500: #7A7167;
+  --ink-700: #3D3833; --ink-900: #1C1A17;
+  --page: #FBF7EF; --card: #FFFFFF; --sunk: #F4EEE1;
+  --working: #E6960E; --working-soft: #FFF4D6; --working-ink: #6F4C09;
+  --done: #3C9A6A; --done-soft: #DFF0E4; --done-ink: #1F6843;
+  --failed: #CF4B40; --failed-soft: #F8DEDB; --failed-ink: #8E2820;
+  --nectar-soft: #FCE7DA; --nectar-ink: #8A3C13;
+  --display: "Fredoka", "Hanken Grotesk", system-ui, sans-serif;
+  --sans: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+body { width: 380px; margin: 0; padding: 12px; background: var(--page); color: var(--ink-900);
+  font: 13px/1.45 var(--sans); }
+
+header { display: flex; align-items: center; gap: 8px; margin: 2px 2px 12px; }
+.logo { height: 26px; }
+.sub { color: var(--ink-500); font-family: var(--display); font-size: 13px; margin-top: 4px; }
+
+.pill { margin-left: auto; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+  background: var(--ink-100); color: var(--ink-700); white-space: nowrap; }
+.pill.ok { background: var(--done-soft); color: var(--done-ink); }
+.pill.working { background: var(--working-soft); color: var(--working-ink); }
+.pill.bad { background: var(--failed-soft); color: var(--failed-ink); }
+
+.card { background: var(--card); border: 1px solid var(--ink-200); border-radius: 14px;
+  padding: 12px 14px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(28, 26, 23, 0.04); }
+summary { cursor: pointer; font-family: var(--display); font-weight: 600; font-size: 14px; }
+details[open] summary { margin-bottom: 6px; }
+h2 { font-family: var(--display); font-weight: 600; font-size: 15px; margin: 0; }
+.head { display: flex; align-items: center; justify-content: space-between; }
+.hint { color: var(--ink-500); font-size: 12px; margin: 4px 0 10px; }
+.note { margin-top: 6px; font-size: 12px; }
+.note.ok { color: var(--done-ink); } .note.bad { color: var(--failed-ink); }
+
+label { display: block; margin: 8px 0 3px; font-weight: 600; font-size: 12px; color: var(--ink-700); }
+input[type=text], input[type=password], input[type=date], input[type=number], select {
+  width: 100%; padding: 6px 8px; border: 1px solid var(--ink-200); border-radius: 8px;
+  background: var(--card); font: inherit; color: inherit; }
+input:focus, select:focus { outline: 2px solid var(--honey-400); outline-offset: 0; border-color: var(--honey-500); }
+
+.row { display: flex; gap: 6px; align-items: flex-end; flex-wrap: wrap; margin-top: 10px; }
+.pick { margin-top: 0; }
+.pick label { flex: 1; margin: 0; }
+.pick label:last-child { flex: 0 0 90px; }
+button { font: 600 12.5px var(--sans); padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--ink-200); background: var(--card); color: var(--ink-900); }
+button:hover { background: var(--sunk); }
+button.primary { background: var(--honey-400); border-color: var(--honey-500); color: var(--ink-900); }
+button.primary:hover { background: var(--honey-500); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.wide { width: 100%; margin-top: 10px; }
+
+.switch { position: relative; width: 38px; height: 22px; margin: 0; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch span { position: absolute; inset: 0; background: var(--ink-200); border-radius: 999px; cursor: pointer;
+  transition: background 0.15s; }
+.switch span::after { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px;
+  background: #fff; border-radius: 50%; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: transform 0.15s; }
+.switch input:checked + span { background: var(--honey-500); }
+.switch input:checked + span::after { transform: translateX(16px); }
+
+.now { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px;
+  background: var(--sunk); font-size: 12.5px; margin-bottom: 10px; }
+.now .line { display: flex; align-items: center; gap: 8px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-400); flex: none; }
+.dot.ok { background: var(--done); } .dot.bad { background: var(--failed); }
+.dot.working { background: var(--working); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .dot.working { animation: none; } }
+.muted { color: var(--ink-500); }
+
+.bar { height: 6px; border-radius: 999px; background: var(--ink-100); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--honey-500); border-radius: 999px; transition: width 0.3s; }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.stat { background: var(--honey-100); border-radius: 10px; padding: 6px 4px; text-align: center; }
+.stat b { display: block; font-family: var(--display); font-size: 18px; font-weight: 600; }
+.stat span { font-size: 11px; color: var(--ink-700); }
+.stat.warn { background: var(--nectar-soft); } .stat.warn b { color: var(--nectar-ink); }
+.stat.bad { background: var(--failed-soft); } .stat.bad b { color: var(--failed-ink); }
+.stat.zero { background: var(--sunk); } .stat.zero b { color: var(--ink-400); }
+
+#refused { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.refused { background: var(--failed-soft); border-radius: 10px; padding: 6px 10px; font-size: 12px; }
+.refused b { color: var(--failed-ink); display: block; }
+
+#past { margin-top: 10px; }
+.estimate { background: var(--honey-100); border-radius: 10px; padding: 10px; }
+.estimate .usd { font-family: var(--display); font-size: 24px; font-weight: 600; }
+.estimate .range { color: var(--ink-700); font-size: 12px; }
+.facts { display: flex; gap: 12px; margin-top: 6px; font-size: 12px; color: var(--ink-700); }
+.facts b { color: var(--ink-900); }
+
+#log { max-height: 180px; overflow: auto; font: 11px/1.5 var(--mono); white-space: pre-wrap;
+  background: var(--sunk); border-radius: 8px; padding: 6px 8px; color: var(--ink-700); }
