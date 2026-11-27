@@ -841,8 +841,8 @@ def _point_to_extension(data: Path) -> None:
         "\nYour claude.ai chats and projects reach Bombos through its Chrome extension. In "
         "Chrome: chrome://extensions, switch on Developer mode, Load unpacked, and pick\n"
         f"  {loadable}\n"
-        "then give it this Bombos URL and your token in its popup. After a plugin update, "
-        "click the reload arrow on its card."
+        "then give it this Bombos URL and your token in its popup. After a plugin update it "
+        "reloads itself within a few minutes of your next Claude Code session start."
     )
 
 

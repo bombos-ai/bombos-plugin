@@ -1,8 +1,10 @@
 {
   "name": "bombos",
-  "version": "0.17.0",
+  "version": "0.17.0+eed79392",
   "description": "Sends your Claude Code sessions to Bombos, so it learns how you work.",
-  "author": { "name": "Bombos" },
+  "author": {
+    "name": "Bombos"
+  },
   "homepage": "https://bombos.ai",
   "userConfig": {
     "url": {
