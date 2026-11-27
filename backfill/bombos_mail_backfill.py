@@ -69,6 +69,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "hooks")]
 
 from bombos_backfill import (  # noqa: E402
+    JUDGE_USD_PER_RUN,
     PART_BYTES,
     SEND_TIMEOUT,
     USD_PER_MILLION_CHARS,
@@ -84,6 +85,8 @@ from secret_patterns import scrub_payload  # noqa: E402
 
 MAIL_HISTORY_PATH = "/claude-code/mail-history"
 PART_MAILS = 500
+JUDGE_WINDOW_CHARS = 12_000
+"""The privacy judge's window (src/learning_loop/privacy/judge.py MAX_CHARS)."""
 KEYS = ("message_id", "in_reply_to", "references", "exchange_conversation_id")
 """Ids Bombos keys and threads by; they are never scrubbed."""
 TEXT_EXTENSIONS = {".txt", ".md", ".csv", ".html", ".htm", ".json", ".xml"}
@@ -492,6 +495,13 @@ def report(prepared: Prepared, requests: int) -> dict:
         "source_tokens": chars // 4,
         "estimate_usd": round(chars / 1e6 * USD_PER_MILLION_CHARS, 2),
         "estimate_range_usd": [round(chars / 1e6 * x, 2) for x in USD_RANGE],
+        # A mail thread is judged for privacy like a session, one question per window of
+        # JUDGE_WINDOW_CHARS; counted per mail, an upper bound, since a thread joins its mails.
+        "judge_estimate_usd": round(
+            sum(-(-max(_chars(m), 1) // JUDGE_WINDOW_CHARS) for m in prepared.mails)
+            * JUDGE_USD_PER_RUN,
+            2,
+        ),
         "scrubbed": dict(prepared.scrubbed),
         "passed_over": prepared.passed_over,
         "other_items": prepared.skipped_items,
@@ -514,6 +524,7 @@ def print_report(numbers: dict, sending: bool) -> None:
     )
     low, high = numbers["estimate_range_usd"]
     print(f"Estimated extraction cost: ${numbers['estimate_usd']} (between ${low} and ${high})")
+    print(f"Estimated privacy judging cost: at most ${numbers['judge_estimate_usd']}")
     if numbers["scrubbed"]:
         kinds = ", ".join(f"{kind} {n}" for kind, n in sorted(numbers["scrubbed"].items()))
         print(f"Secret-shaped values replaced by a marker before sending: {kinds}")

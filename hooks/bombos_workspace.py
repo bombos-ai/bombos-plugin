@@ -70,7 +70,7 @@ SESSION_LINE = (
 
 
 UNSIDED_LINE = (
-    "Bombos: you have not chosen whether this workspace's documents are private or public. "
+    "Bombos: you have not chosen yet how this workspace is shared with your team. "
     "Run /bombos:init-workspace to choose; nothing is sent until then."
 )
 

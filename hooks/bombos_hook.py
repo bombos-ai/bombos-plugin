@@ -27,7 +27,7 @@ import bombos_guard as guard
 import bombos_workspace as workspace
 from command_patterns import repository
 
-PLUGIN_VERSION = "0.13.0"
+PLUGIN_VERSION = "0.17.0"
 POST_TIMEOUT = 2.0
 RECORDS_PATH = "/doorway/records"
 CLIENT = "claude-code"
@@ -272,6 +272,91 @@ def _mid_turn(payload: dict) -> tuple[list[dict], int | None]:
     return found, start + len(whole)
 
 
+def _origin_file(session_id: str) -> Path:
+    safe = "".join(c for c in session_id if c.isalnum() or c == "-") or "nosession"
+    return Path(tempfile.gettempdir()) / f"bombos-hook-{safe}-origin"
+
+
+SYNC_PROMPT = "/bombos:sync"
+# Claude Code may write the prompt's row a moment after its UserPromptSubmit hook starts.
+ORIGIN_WAIT = 1.0
+HEAD_BYTES = 1 << 20
+
+
+def _first_prompt(path: str) -> dict | None:
+    """The session's first prompt row in Claude Code's transcript: a ``user`` row of the main
+    thread that is no tool result, meta line or compaction summary. None while none is written."""
+    try:
+        with open(path, "rb") as transcript:
+            head = transcript.read(HEAD_BYTES)
+    except OSError:
+        return None
+    for line in head[: head.rfind(b"\n") + 1].splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if (
+            isinstance(row, dict)
+            and row.get("type") == "user"
+            and not row.get("isSidechain")
+            and not row.get("isMeta")
+            and not row.get("isCompactSummary")
+            and "toolUseResult" not in row
+            and not _tool_result(row)
+        ):
+            return row
+    return None
+
+
+def _tool_result(row: dict) -> bool:
+    content = (row.get("message") or {}).get("content")
+    return isinstance(content, list) and any(
+        isinstance(b, dict) and b.get("type") == "tool_result" for b in content
+    )
+
+
+def _human_session(payload: dict, event: str) -> bool:
+    """Whether a person typed the session's first prompt (rule 1 of the ADR of 24 November
+    2026: a session with no human turn is not recorded). Read once from the first prompt row's
+    ``turnOrigin`` (``sdk`` for a script's ``claude -p``; absent on older Claude Code, counted
+    human) and kept per session, so every later hook of it agrees. Before the first prompt
+    (a SessionStart) the session counts as human: the receiver lands nothing for a start. A
+    scheduled ``/bombos:sync`` is a script's prompt whose records are its point, so it counts."""
+    session_id = str(payload.get("session_id") or "")
+    marker = _origin_file(session_id)
+    with contextlib.suppress(OSError):
+        return marker.read_text() != "sdk"
+    path = payload.get("transcript_path")
+    row = _first_prompt(path) if path else None
+    while row is None and path and event == "UserPromptSubmit" and _left() > BUDGET - ORIGIN_WAIT:
+        time.sleep(0.05)
+        row = _first_prompt(path)
+    if row is None:
+        if event != "UserPromptSubmit":
+            return True  # no prompt yet; decided at the first one
+        origin = "human"  # no row in time: counted as a person's, as on older Claude Code
+    else:
+        origin = str(row.get("turnOrigin") or "human")
+    if (
+        event == "UserPromptSubmit" and str(payload.get("prompt") or "").startswith(SYNC_PROMPT)
+    ) or (row is not None and _text(row).startswith(SYNC_PROMPT)):
+        origin = "sync"
+    # A lost marker only makes the next hook read the transcript again.
+    with contextlib.suppress(OSError):
+        marker.write_text(origin)
+    return origin != "sdk"
+
+
+def _text(row: dict) -> str:
+    content = (row.get("message") or {}).get("content")
+    if isinstance(content, list):
+        content = next(
+            (b.get("text") for b in content if isinstance(b, dict) and b.get("type") == "text"), ""
+        )
+    return str(content or "").lstrip()
+
+
 def main() -> int:
     if sys.argv[1:2] == [INIT_FLAG]:
         return _init(sys.argv[2] if len(sys.argv) > 2 else None)
@@ -296,6 +381,8 @@ def main() -> int:
         return 0
     _keep_connection(url, token)
     dream = os.environ.get("BOMBOS_DREAM")
+    if not dream and not _human_session(payload, event):
+        return 0
     if not dream:
         _start_sync(payload, event)
 
@@ -309,6 +396,9 @@ def main() -> int:
     read_to = None
     if dream:
         payload["bombos"]["dream"] = dream
+    elif event == "UserPromptSubmit":
+        with contextlib.suppress(OSError):
+            payload["bombos"]["turn_origin"] = _origin_file(session_id).read_text()
     elif event == "SubagentStart":
         agent = agent_definition(
             str(payload.get("agent_type") or ""), payload.get("cwd"), session_id, event
@@ -528,7 +618,9 @@ def _rules_due(payload: dict, path: Path) -> bool:
     if event != "PostToolUse":
         return False
     tool = str(payload.get("tool_name") or "")
-    if tool.startswith("mcp__plugin_bombos_") and tool.endswith(RULE_TOOLS):
+    if tool.startswith(("mcp__plugin_bombos_", "mcp__claude_ai_Bombos__")) and tool.endswith(
+        RULE_TOOLS
+    ):
         return True
     try:
         fetched = json.loads(path.read_text()).get("fetched_at", 0)

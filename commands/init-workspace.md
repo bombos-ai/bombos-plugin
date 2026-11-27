@@ -1,19 +1,21 @@
 ---
 description: Choose which documents of this workspace Bombos keeps for your team, and send them
-allowed-tools: Bash(sh:*), Bash(git remote get-url:*), mcp__plugin_bombos_memory__privacy_settings
+allowed-tools: Bash(sh:*), Bash(git remote get-url:*), mcp__plugin_bombos_memory__privacy_settings, mcp__plugin_bombos_memory__read_docs
 ---
 
-First the workspace's side, before anything is sent: the documents land on the side you set.
+First how this workspace is shared, before anything is sent: the documents land on the side it sets.
 Run `git remote get-url origin`; its output is the workspace key, or, when it fails, `local:`
 followed by the workspace folder's absolute path. Read
-`privacy_settings(kind: "workspace", key: <that key>)`. Ask the person in one sentence whether
-this workspace's conversations and documents land private (only they read them) or public (the
-team reads them), prefilled with the stored side, else public with a git remote and private
-without. Say: "we recommend public wherever you can live with it; the privacy check catches the
-sensitive conversations". Then end your turn and wait for their reply: never choose a side for
-them, and send nothing before they answered. On their answer call `set_privacy_setting(kind: "workspace", key:
-<that key>, side: <their answer>)`. `/bombos:private` and `/bombos:public` change one
-conversation later.
+`privacy_settings(kind: "workspace", key: <that key>)` and `read_docs("privacy")`. Put the
+page's questionnaire to the person in their language and their words, with the stored mode
+marked as their current choice (unset: Balanced with a git remote, Keep everything private
+without). Then end your turn and wait for their reply: never choose for them, and send nothing
+before they answered. On their answer call `set_privacy_setting(kind: "workspace", key: <that
+key>, mode: <balanced, privacy_first, sharing_first or always_private>)`. When they say
+something else counts as private, run the page's interview: ask for an example that counts and
+one that does not, write each criterion back in their words, read them back, and call
+`set_privacy_setting(kind: "workspace", key: <that key>, criteria: [...])` only on their yes.
+`/bombos:private` and `/bombos:public` change one conversation later.
 
 Then run:
 

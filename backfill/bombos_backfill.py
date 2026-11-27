@@ -478,6 +478,39 @@ def _first_cwd(path: Path) -> str | None:
     return None
 
 
+def typed_by_a_person(path: Path) -> bool:
+    """Whether any prompt of the session's main thread is a person's: ``turnOrigin`` other than
+    ``sdk`` (a script's ``claude -p``), or absent, as older Claude Code writes none. A session
+    with no such prompt is not recorded (rule 1 of the ADR of 24 November 2026)."""
+    with path.open(encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            if '"user"' not in line:
+                continue
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if (
+                isinstance(row, dict)
+                and row.get("type") == "user"
+                and not row.get("isSidechain")
+                and not row.get("isMeta")
+                and not row.get("isCompactSummary")
+                and "toolUseResult" not in row
+                and not _tool_result_row(row)
+                and row.get("turnOrigin") != "sdk"
+            ):
+                return True
+    return False
+
+
+def _tool_result_row(row: dict) -> bool:
+    content = (row.get("message") or {}).get("content")
+    return isinstance(content, list) and any(
+        isinstance(b, dict) and b.get("type") == "tool_result" for b in content
+    )
+
+
 def _stamp(path: Path) -> dict:
     stat = path.stat()
     return {"size": stat.st_size, "mtime": stat.st_mtime}
@@ -515,6 +548,8 @@ def select(
             passed["dream session"] += 1
         elif project and not (_first_cwd(f) or "").startswith(project):
             passed["other project"] += 1
+        elif not typed_by_a_person(f):
+            passed["no prompt a person typed"] += 1
         else:
             chosen.append(f)
     chosen.sort(key=lambda f: f.stat().st_mtime, reverse=True)
