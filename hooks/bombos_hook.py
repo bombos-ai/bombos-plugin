@@ -25,7 +25,7 @@ from pathlib import Path
 
 import bombos_guard as guard
 import bombos_workspace as workspace
-from command_patterns import repository
+from command_patterns import common_dir, repository
 
 PLUGIN_VERSION = "0.17.0"
 POST_TIMEOUT = 2.0
@@ -348,6 +348,23 @@ def _human_session(payload: dict, event: str) -> bool:
     return origin != "sdk"
 
 
+def _file_root(payload: dict, root: str | None) -> str | None:
+    """The root a tool's file is keyed against: the session's repository root, or the worktree
+    of the same repository the file lies in. An agent's worktree sits inside the checkout
+    (``.claude/worktrees/agent-...``), so keyed against the checkout its files landed as 3,387
+    stray documents on tst (1 December 2026); keyed against the worktree they are the
+    repository's own paths. A nested repository of its own (a submodule) keeps the root."""
+    path = (payload.get("tool_input") or {}).get("file_path")
+    if not root or not isinstance(path, str) or not os.path.isabs(path):
+        return root
+    nested, _ = repository(os.path.dirname(path))
+    if Path(nested) == Path(root) or not (Path(nested) / ".git").is_file():
+        return root
+    if common_dir(Path(nested) / ".git").resolve() != (Path(root) / ".git").resolve():
+        return root
+    return nested
+
+
 def _text(row: dict) -> str:
     content = (row.get("message") or {}).get("content")
     if isinstance(content, list):
@@ -389,7 +406,7 @@ def main() -> int:
     payload["bombos"] = {
         "sent_at": datetime.now(UTC).isoformat(),
         "repo_remote": _git(payload.get("cwd"), "remote", "get-url", "origin"),
-        "repo_root": _git(payload.get("cwd"), "rev-parse", "--show-toplevel"),
+        "repo_root": _file_root(payload, _git(payload.get("cwd"), "rev-parse", "--show-toplevel")),
         "plugin_version": PLUGIN_VERSION,
         "last_round_trip_ms": _last_round_trip(session_id),
     }
@@ -829,7 +846,12 @@ def _refresh_extension() -> None:
     # A stale extension folder is not worth failing the person's session start over;
     # /bombos:init rewrites it and says where.
     with contextlib.suppress(OSError):
-        if loaded.read_bytes() != shipped.read_bytes():
+        # Old and new plugin folders run side by side: a Claude Code process keeps the folder it
+        # started with, so after an update its sessions still start from the old one. Only a
+        # later install replaces the copy (copytree keeps the files' times), else the two trade
+        # it back and forth and Chrome reloads the old build (Lou's laptop, 1 December 2026).
+        newer = shipped.stat().st_mtime > loaded.stat().st_mtime
+        if newer and loaded.read_bytes() != shipped.read_bytes():
             _copy_extension(data)
 
 

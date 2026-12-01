@@ -160,11 +160,11 @@ def repository(cwd: str) -> tuple[str, str | None]:
         if dot.is_dir():
             return str(folder), _remote(dot)
         if dot.is_file():
-            return str(folder), _remote(_common_dir(dot))
+            return str(folder), _remote(common_dir(dot))
     return str(start), None
 
 
-def _common_dir(dot: Path) -> Path:
+def common_dir(dot: Path) -> Path:
     try:
         gitdir = Path(dot.read_text().partition("gitdir:")[2].strip())
     except OSError:
