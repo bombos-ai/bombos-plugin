@@ -67,6 +67,24 @@ PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
 """Each kind and its pattern; a pattern's group ``v`` is the value replaced, else the whole match.
 The key formats come first, so a known key inside an assignment is named by its format."""
 
+_PROSE_KEY = re.compile(r"(?i)(?:password|passwd|pwd|secret|token|api_?key|access_?key):[ \t]+")
+_WORDS_BEFORE = re.compile(r"\w[^\S\n]+$")
+
+
+def _prose(m: re.Match[str]) -> bool:
+    """A sentence that names a secret and goes on in words: a bare key word after other words on
+    its line, a colon, and a value of letters alone ("create a new fine-grained token: Settings →
+    Developer settings", "minted on the tenant's first secret: inserted with ON CONFLICT", two
+    lines of Lou's recorded Claude Code sessions). A config line starts with its key, so
+    ``  password: hunterhunter`` is still caught, and so is a value holding a digit or a symbol."""
+    if not m.group("v").isalpha():
+        return False
+    if not _PROSE_KEY.fullmatch(m.string, m.start(), m.start("v")):
+        return False
+    line_start = m.string.rfind("\n", 0, m.start()) + 1
+    return bool(_WORDS_BEFORE.search(m.string, line_start, m.start()))
+
+
 KEPT = frozenset(
     {
         "session_id",
@@ -102,6 +120,8 @@ def scrub(text: str) -> tuple[str, Counter[str]]:
     for kind, pattern in PATTERNS:
 
         def mark(m: re.Match[str], kind: str = kind, pattern: re.Pattern[str] = pattern) -> str:
+            if kind == "password assignment" and _prose(m):
+                return m.group(0)
             counts[kind] += 1
             if "v" in pattern.groupindex:
                 start, end = m.span("v")

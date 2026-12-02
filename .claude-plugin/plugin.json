@@ -1,6 +1,6 @@
 {
   "name": "bombos",
-  "version": "0.17.0+d51febef",
+  "version": "0.17.0+60a90d41",
   "description": "Sends your Claude Code sessions to Bombos, so it learns how you work.",
   "author": {
     "name": "Bombos"
