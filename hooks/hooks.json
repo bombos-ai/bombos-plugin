@@ -35,6 +35,16 @@
         ]
       },
       {
+        "matcher": "mcp__plugin_bombos_memory__remember_rule_forced|mcp__plugin_bombos_memory__retire_rule|mcp__claude_ai_Bombos__remember_rule_forced|mcp__claude_ai_Bombos__retire_rule",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/bombos_python.sh\" -S \"${CLAUDE_PLUGIN_ROOT}/hooks/bombos_ask.py\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
         "matcher": "Agent|Task|mcp__plugin_bombos_.*|mcp__claude_ai_Bombos__.*|mcp__bombos_dream__.*",
         "hooks": [
           {
