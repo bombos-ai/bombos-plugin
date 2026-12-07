@@ -7,7 +7,10 @@ values out of them, and sends one session at a time, in order, in parts of at mo
 ids are the keys, so a session sent twice, or sent and later resumed live, lands once.
 
 Without ``--send`` nothing leaves the machine: the dry run prints what would be sent and an
-estimate of what extracting it costs. Standard library only.
+estimate of what extracting it costs. With ``--send`` it first asks Bombos which sessions sent
+before stopped in extraction or are not in memory (``STOPPED_PATH``, their ids only) and sends
+those again; Bombos then picks their extraction up where it failed, so what was extracted is not
+paid twice (issue 1300). Standard library only.
 
   python3 bombos_backfill.py [--since 2026-09-01] [--project ~/code/app] [--max-sessions 50]
   python3 bombos_backfill.py --send [the same selection] [--token-file ~/.bombos/token]
@@ -37,6 +40,9 @@ from bombos_hook import PLUGIN_VERSION, _git, agent_definition  # noqa: E402
 from secret_patterns import scrub_payload  # noqa: E402
 
 HISTORY_PATH = "/doorway/records"
+STOPPED_PATH = "/claude-code/history/stopped"
+ASK_BATCH = 1000
+"""Session ids per question; the server takes at most 10,000 at once."""
 CLIENT = "claude-code"
 PART_BYTES = 4 * 1024 * 1024
 PART_HOOKS = 150
@@ -525,10 +531,12 @@ def select(
     sent: dict,
     now: float,
     dreams: str | None = None,
+    again: frozenset[str] = frozenset(),
 ) -> tuple[list[Path], dict[str, int]]:
     """The session files to send, oldest first, and how many were passed over for which reason.
-    Each session once, its newest file; a session sent before and unchanged since is passed, and
-    so is a dream session, one whose folder lies under ``dreams``."""
+    Each session once, its newest file; a session sent before and unchanged since is passed
+    unless Bombos named it to send ``again``, and so is a dream session, one whose folder lies
+    under ``dreams``."""
     newest: dict[str, Path] = {}
     for root in roots:
         for f in root.glob("*/*.jsonl"):
@@ -542,7 +550,7 @@ def select(
             passed["still being written"] += 1
         elif since and mtime < since.timestamp():
             passed["before --since"] += 1
-        elif sent.get(sid) == _stamp(f):
+        elif sent.get(sid) == _stamp(f) and sid not in again:
             passed["sent before"] += 1
         elif dreams and _under(_first_cwd(f) or "", dreams):
             passed["dream session"] += 1
@@ -638,6 +646,11 @@ def print_report(numbers: dict, sending: bool) -> None:
     )
     if not sending:
         print("Nothing was sent. Run again with --send to send these sessions.")
+        if numbers["passed_over"].get("sent before"):
+            print(
+                "  With --send, Bombos is first asked which sessions sent before stopped in "
+                "extraction or are missing; those are sent again too."
+            )
     if (Path(__file__).resolve().parents[1] / "claude-ai-extension").is_dir():
         print(
             "Your claude.ai chats are not in this: they go through Bombos's Chrome extension, "
@@ -733,13 +746,45 @@ def _post(url: str, token: str, body: dict) -> dict:
         ) from error
 
 
-def send_session(url: str, token: str, prepared: Prepared) -> bool:
-    """Send one session's parts in order; whether Bombos had it already. A refused order (the
+def ask_again(url: str, token: str, sent: dict) -> dict[str, list[str]]:
+    """Of the sessions sent before, those Bombos says to send again: ``stopped`` (their
+    extraction stopped) and ``missing`` (memory does not hold them). A Bombos that predates the
+    question answers 404, and nothing is sent again."""
+    found: dict[str, list[str]] = {"stopped": [], "missing": []}
+    ids = sorted(sent)
+    for start in range(0, len(ids), ASK_BATCH):
+        request = urllib.request.Request(
+            f"{url}{STOPPED_PATH}",
+            data=json.dumps({"session_ids": ids[start : start + ASK_BATCH]}).encode(),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=SEND_TIMEOUT) as answer:
+                batch = json.loads(answer.read())
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                print(
+                    "This Bombos does not say which sessions sent before stopped; none sent again."
+                )
+                return {"stopped": [], "missing": []}
+            detail = error.read().decode(errors="replace")
+            raise SystemExit(
+                f"Bombos refused to say which sessions to send again ({error.code}): {detail}"
+            ) from error
+        found["stopped"] += batch["stopped"]
+        found["missing"] += batch["missing"]
+    return found
+
+
+def send_session(url: str, token: str, prepared: Prepared) -> dict:
+    """Send one session's parts in order; the last part's answer (``skipped`` when Bombos had
+    it already, ``resumed`` when its stopped extraction was picked up). A refused order (the
     server lost the session's state) sends the session again from its first part, once."""
     session = prepared.session
     for attempt in (1, 2):
         try:
-            skipped = False
+            answer: dict = {}
             for i, payloads in enumerate(prepared.parts):
                 answer = _post(
                     url,
@@ -752,8 +797,7 @@ def send_session(url: str, token: str, prepared: Prepared) -> bool:
                         "payloads": payloads,
                     },
                 )
-                skipped = bool(answer.get("skipped"))
-            return skipped
+            return answer
         except OutOfOrder as refused:
             if attempt == 2:
                 raise SystemExit(
@@ -791,6 +835,11 @@ def main(argv: list[str] | None = None) -> int:
         state = state_dir()
     sent_path = state / "sent.json"
     sent = json.loads(sent_path.read_text()) if sent_path.exists() else {}
+    again: dict[str, list[str]] = {"stopped": [], "missing": []}
+    if opts.send:
+        kept = _kept(opts.plugin_data)
+        url, token = _url(opts.url, kept), _token(opts.token_file, kept)
+        again = ask_again(url, token, sent)
     roots = [_config_dir() / "projects", *(Path(r).expanduser() for r in opts.root)]
     since = opts.since.replace(tzinfo=opts.since.tzinfo or UTC) if opts.since else None
     project = str(Path(opts.project).expanduser().resolve()) if opts.project else None
@@ -802,30 +851,51 @@ def main(argv: list[str] | None = None) -> int:
         sent=sent,
         now=time.time(),
         dreams=dream_folder(opts.plugin_data),
+        again=frozenset(again["stopped"] + again["missing"]),
     )
     prepared = [p for p in map(prepare, files) if p is not None]
     numbers = report(prepared, passed)
     print_report(numbers, opts.send)
+    for reason, ids in (
+        ("extraction stopped", again["stopped"]),
+        ("not in Bombos", again["missing"]),
+    ):
+        if ids:
+            print(f"  sent before, sent again because its {reason}: {len(ids)}")
     line = {"at": datetime.now(UTC).isoformat(), "sent": opts.send, **numbers}
     if not opts.send:
         _ledger(state, line)
         return 0
 
-    kept = _kept(opts.plugin_data)
-    url, token = _url(opts.url, kept), _token(opts.token_file, kept)
-    landed = skipped = 0
+    landed = skipped = resumed = 0
     try:
         for p in prepared:
-            had = send_session(url, token, p)
-            skipped += had
-            landed += not had
+            answer = send_session(url, token, p)
+            if answer.get("resumed"):
+                resumed += 1
+                said = "sent again, its stopped extraction picked up"
+            elif answer.get("skipped"):
+                skipped += 1
+                said = "already in Bombos"
+            else:
+                landed += 1
+                said = "sent"
             sent[p.session.session_id] = _stamp(p.session.path)
             state.mkdir(parents=True, exist_ok=True)
             sent_path.write_text(json.dumps(sent, indent=1))
-            print(f"  {p.session.session_id}: {'already in Bombos' if had else 'sent'}")
+            print(f"  {p.session.session_id}: {said}")
     finally:
-        _ledger(state, {**line, "landed_sessions": landed, "skipped_sessions": skipped})
-    print(f"Done: {landed} sessions sent, {skipped} Bombos had already.")
+        _ledger(
+            state,
+            {
+                **line,
+                "landed_sessions": landed,
+                "skipped_sessions": skipped,
+                "resumed_sessions": resumed,
+            },
+        )
+    picked = f", {resumed} picked up again where extraction had stopped" if resumed else ""
+    print(f"Done: {landed} sessions sent, {skipped} Bombos had already{picked}.")
     return 0
 
 
