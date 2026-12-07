@@ -9,8 +9,18 @@ Run:
 sh "${CLAUDE_PLUGIN_ROOT}/hooks/bombos_python.sh" "${CLAUDE_PLUGIN_ROOT}/hooks/bombos_hook.py" --init "${CLAUDE_PLUGIN_DATA}"
 ```
 
-Show the person its whole output as it came. If it stopped, tell them what it said and stop
-there.
+Give that Bash call a 600000 ms timeout: with no token yet it signs the person in to Bombos in
+their browser and waits up to five minutes for them. Before running it, say in one sentence that a
+Bombos sign-in may open in their browser.
+
+Show the person its whole output as it came, the sign-in address included. If it stopped, tell
+them what it said and stop there.
+
+If its output says `Signed in.`, this session's Bombos tools started before the sign-in and
+cannot use it yet. Ask the person to run `/mcp` and choose Reconnect for the Bombos `memory`
+and `library` servers: that takes the new sign-in, no second one is needed. Without it a new
+Claude Code session picks the sign-in up by itself within a quarter of an hour. Continue below
+once they reconnected; a step below that needs a Bombos tool you do not have, name and skip.
 
 If its output says the built-in memory is still on, ask the person whether to switch it off,
 so Bombos is the one memory. Only after their yes, set `"autoMemoryEnabled": false` in the

@@ -21,6 +21,7 @@ import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
+import bombos_signin as signin
 from command_patterns import GUARDED_TOOLS, matching_rows, normalised_call, repository
 
 SCHEMA = 1
@@ -103,7 +104,10 @@ def main() -> int:
     tool = str(payload.get("tool_name") or "")
     if tool not in GUARDED_TOOLS:
         return 0
-    token = setting("TOKEN", "BOMBOS_TOKEN")
+    token = setting("TOKEN", "BOMBOS_TOKEN") or signin.stored_token(
+        Path(os.environ["CLAUDE_PLUGIN_DATA"]) if os.environ.get("CLAUDE_PLUGIN_DATA") else None,
+        setting("URL", "BOMBOS_URL").rstrip("/"),
+    )
     if not token:
         return 0  # the hook script warns that the plugin is not set up
     session_id = str(payload.get("session_id") or "")

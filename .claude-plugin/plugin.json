@@ -1,6 +1,6 @@
 {
   "name": "bombos",
-  "version": "0.17.0+60a90d41",
+  "version": "0.18.0+f4e2b70d",
   "description": "Sends your Claude Code sessions to Bombos, so it learns how you work.",
   "author": {
     "name": "Bombos"
@@ -16,9 +16,9 @@
     "token": {
       "type": "string",
       "title": "Personal token",
-      "description": "The token you made on the Tokens page of Bombos (<Bombos address>/memory/tokens)",
+      "description": "Leave empty: /bombos:init signs you in in the browser. Or a token from the Tokens page of Bombos (<Bombos address>/memory/tokens)",
       "sensitive": true,
-      "required": true
+      "required": false
     }
   }
 }

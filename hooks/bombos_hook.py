@@ -24,10 +24,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import bombos_guard as guard
+import bombos_signin as signin
 import bombos_workspace as workspace
 from command_patterns import common_dir, repository
 
-PLUGIN_VERSION = "0.17.0"
+PLUGIN_VERSION = "0.18.0"
 POST_TIMEOUT = 2.0
 RECORDS_PATH = "/doorway/records"
 CLIENT = "claude-code"
@@ -66,10 +67,11 @@ ADDITIONAL = frozenset({"UserPromptSubmit", "PostToolUse", "PostToolUseFailure",
 CONTINUED = frozenset({"Stop", "SubagentStop"})
 
 WARNINGS = {
-    "config": "Bombos: plugin not set up (no URL or token). Sessions are not sent to Bombos.",
+    "config": "Bombos: plugin not set up (no URL, or not signed in). Run /bombos:init; until "
+    "then sessions are not sent to Bombos.",
     "unreachable": "Bombos: cannot reach {url}. This session is not being sent to Bombos.",
-    "refused": "Bombos: your token was refused (revoked or wrong). Make a new one on your "
-    "Bombos profile page.",
+    "refused": "Bombos: your token was refused (revoked or expired). Run /bombos:init to sign "
+    "in again.",
     "server": "Bombos: the server answered {status}. This session may not land in Bombos.",
     "agent_file": "Bombos: cannot read the agent definition {path} ({error}). A subagent "
     "defined there is recorded as Claude Code itself.",
@@ -78,6 +80,12 @@ WARNINGS = {
 
 def _setting(option: str, env: str) -> str:
     return (os.environ.get(f"CLAUDE_PLUGIN_OPTION_{option}") or os.environ.get(env) or "").strip()
+
+
+def _token(url: str) -> str:
+    """The plugin's token option, else ``BOMBOS_TOKEN``, else the token /bombos:init's sign-in
+    kept for this URL."""
+    return _setting("TOKEN", "BOMBOS_TOKEN") or signin.stored_token(_plugin_data(), url)
 
 
 def _ipv4_loopback(url: str) -> str:
@@ -392,11 +400,13 @@ def main() -> int:
             guard.denied_path(session_id).unlink()
 
     url = _ipv4_loopback(_setting("URL", "BOMBOS_URL").rstrip("/"))
-    token = _setting("TOKEN", "BOMBOS_TOKEN")
+    if url:
+        # Kept with the configured token only, so a sign-in never shadows a later option.
+        _keep_connection(url, _setting("TOKEN", "BOMBOS_TOKEN"))
+    token = _token(url)
     if not url or not token:
         _warn_once(session_id, event, "config")
         return 0
-    _keep_connection(url, token)
     dream = os.environ.get("BOMBOS_DREAM")
     if not dream and not _human_session(payload, event):
         return 0
@@ -813,7 +823,8 @@ def _kept_connection(data: Path) -> tuple[str, str]:
         return "", ""
     if not isinstance(kept, dict):
         return "", ""
-    return str(kept.get("url") or ""), str(kept.get("token") or "")
+    url = str(kept.get("url") or "")
+    return url, str(kept.get("token") or "") or signin.stored_token(data, url)
 
 
 EXTENSION = "claude-ai-extension"
@@ -868,6 +879,42 @@ def _point_to_extension(data: Path) -> None:
     )
 
 
+def _configured_token(data: Path) -> str:
+    """A token the person set (option or ``BOMBOS_TOKEN``), as the hook kept it; not a sign-in."""
+    if token := _setting("TOKEN", "BOMBOS_TOKEN"):
+        return token
+    try:
+        kept = json.loads((data / CONNECTION_FILE).read_text())
+    except (OSError, ValueError):
+        return ""
+    return str(kept.get("token") or "") if isinstance(kept, dict) else ""
+
+
+def _sign_in(url: str, data: Path) -> str:
+    """The browser sign-in, said to the person; empty when it did not end with a token."""
+    try:
+        token = signin.sign_in(url, data)
+    except signin.SignInFailed as error:
+        print(f"{error}\nNothing was sent. Run /bombos:init to try again.")
+        return ""
+    print(
+        "Signed in. Bombos lists this sign-in on its Tokens page as "
+        f'"{signin.client_name()}"; revoke it there to sign this computer out.'
+    )
+    return token
+
+
+def _send_memory(url: str, token: str, files: list[dict]) -> None:
+    request = urllib.request.Request(
+        f"{url}{MEMORY_PATH}",
+        data=json.dumps({"files": files}).encode(),
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=MEMORY_TIMEOUT):
+        pass
+
+
 def _init(plugin_data: str | None) -> int:
     """``/bombos:init``: send this install's memory files, say what was sent, and mark it done
     only once Bombos accepted. It runs in Claude's own shell, which gets none of the plugin's
@@ -881,26 +928,39 @@ def _init(plugin_data: str | None) -> int:
     kept_url, kept_token = _kept_connection(data)
     url = _ipv4_loopback((_setting("URL", "BOMBOS_URL") or kept_url).rstrip("/"))
     token = _setting("TOKEN", "BOMBOS_TOKEN") or kept_token
-    if not url or not token:
+    if not url:
         print(
-            "No Bombos URL or token here yet. The plugin keeps them after the first prompt of "
-            "a session: send one prompt, then run /bombos:init again. If that does not help, "
-            "set them with /plugin configure bombos@bombos."
+            "No Bombos URL here yet. The plugin keeps it after the first prompt of a session: "
+            "send one prompt, then run /bombos:init again. If that does not help, set it with "
+            "/plugin configure bombos@bombos."
         )
         return 2
-    files = memory_files()
-    request = urllib.request.Request(
-        f"{url}{MEMORY_PATH}",
-        data=json.dumps({"files": files}).encode(),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
-        method="POST",
+    # A token the sign-in kept is the one /bombos:init may replace; a configured one is not.
+    signed_in = (
+        bool(token) and token == signin.stored_token(data, url) and not _configured_token(data)
     )
-    try:
-        with urllib.request.urlopen(request, timeout=MEMORY_TIMEOUT):
-            pass
-    except urllib.error.HTTPError as error:
-        print(f"Bombos refused the memory files (HTTP {error.code}). Nothing was taken in.")
+    if not token and not (token := _sign_in(url, data)):
         return 1
+    files = memory_files()
+    try:
+        _send_memory(url, token, files)
+    except urllib.error.HTTPError as error:
+        if error.code not in (401, 403) or not signed_in:
+            print(f"Bombos refused the memory files (HTTP {error.code}). Nothing was taken in.")
+            return 1
+        # The kept sign-in was revoked or expired: the very case the hook sends people here for.
+        signin.forget_token(data)
+        print("Bombos no longer accepts this computer's sign-in (revoked or expired).")
+        if not (token := _sign_in(url, data)):
+            return 1
+        try:
+            _send_memory(url, token, files)
+        except urllib.error.HTTPError as again:
+            print(f"Bombos refused the memory files (HTTP {again.code}). Nothing was taken in.")
+            return 1
+        except (urllib.error.URLError, TimeoutError, OSError) as again:
+            print(f"Bombos could not be reached at {url}: {again}. Nothing was sent.")
+            return 1
     except (urllib.error.URLError, TimeoutError, OSError) as error:
         print(f"Bombos could not be reached at {url}: {error}. Nothing was sent.")
         return 1

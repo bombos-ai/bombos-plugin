@@ -646,8 +646,9 @@ def print_report(numbers: dict, sending: bool) -> None:
 
 
 def _kept(plugin_data: str | None) -> dict:
-    """The url and token the plugin's hook left in its data folder: Claude Code hands the
-    install's settings to hooks only, and this runs in Claude's own shell."""
+    """The url and token the plugin's hook left in its data folder, else the token the sign-in
+    kept: Claude Code hands the install's settings to hooks only, and this runs in Claude's
+    own shell."""
     data = plugin_data or os.environ.get("CLAUDE_PLUGIN_DATA")
     if not data:
         return {}
@@ -655,7 +656,19 @@ def _kept(plugin_data: str | None) -> dict:
         found = json.loads((Path(data) / "connection.json").read_text())
     except (OSError, ValueError):
         return {}
-    return found if isinstance(found, dict) else {}
+    if not isinstance(found, dict):
+        return {}
+    if not found.get("token"):
+        # No token configured: the one /bombos:init's sign-in kept for this URL.
+        try:
+            signed = json.loads((Path(data) / "sign-in.json").read_text())
+        except (OSError, ValueError):
+            signed = {}
+        if not isinstance(signed, dict):
+            signed = {}
+        if str(found.get("url") or "").rstrip("/") == str(signed.get("url") or ""):
+            found["token"] = signed.get("token") or ""
+    return found
 
 
 def _token(token_file: str | None, kept: dict) -> str:
