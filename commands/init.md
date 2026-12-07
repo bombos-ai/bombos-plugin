@@ -71,9 +71,8 @@ is public until set. Say the Bombos browser extension's popup lists their projec
 Last, Claude chats reading Bombos memory. When the configured Bombos URL is loopback
 (`localhost`, `127.0.0.1`, `::1`), claude.ai cannot reach it: claude.ai connects from
 Anthropic's servers, on every client. Then point the person at the Claude Desktop extension:
-`${CLAUDE_PLUGIN_ROOT}/bombos.mcpb` (give the full path; the memory image's `init` put it in the
-plugin; in a plugin installed from the repository, `sh integrations/claude-desktop/build.sh`
-writes it to `integrations/claude-desktop/dist/bombos.mcpb`), install it in Claude Desktop under
+`${CLAUDE_PLUGIN_ROOT}/bombos.mcpb` (give the full path; it ships in the plugin, whether installed from
+the plugin repository or written by the memory image's `init`), install it in Claude Desktop under
 Settings → Extensions → Install Extension…, and enter the configured Bombos URL as the address and their
 personal token (the one this plugin uses, or a new one from the Tokens page of the memory web app:
 the configured Bombos URL without its `/api`, followed by `/memory/tokens`). It works in Desktop chat only; for claude.ai web or
