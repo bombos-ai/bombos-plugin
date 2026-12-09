@@ -28,7 +28,7 @@ import bombos_signin as signin
 import bombos_workspace as workspace
 from command_patterns import common_dir, repository
 
-PLUGIN_VERSION = "0.19.1"
+PLUGIN_VERSION = "0.19.2"
 POST_TIMEOUT = 2.0
 RECORDS_PATH = "/doorway/records"
 CLIENT = "claude-code"

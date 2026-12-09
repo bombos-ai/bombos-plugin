@@ -5,7 +5,7 @@ OAuth 2.1 public client (RFC 7591 registration, authorization code with PKCE S25
 loopback redirect on 127.0.0.1). The token lands in the plugin's data folder, owner-only, beside
 the URL it belongs to. ``--headers <data folder>`` is the MCP servers' ``headersHelper``: it
 prints the Authorization header the hooks would send, so the plugin's ``memory`` and ``library``
-servers need no second sign-in.
+servers need no second sign-in, and no browser sign-in of Claude Code's own.
 """
 
 from __future__ import annotations
@@ -32,6 +32,8 @@ SIGNED_IN_FILE = "sign-in.json"
 CONNECTION_FILE = "connection.json"
 OAUTH_PREFIX = "/doorway/oauth"
 CALLBACK_PATH = "/callback"
+# The plugin's MCP servers, as .mcp.json builds them from the Bombos URL.
+DOORS = ("/doorway/mcp", "/doorway/library/mcp")
 SIGN_IN_TIMEOUT = 300.0
 REQUEST_TIMEOUT = 15.0
 # As in bombos_workspace: a child of a hook opens no console window on Windows.
@@ -230,22 +232,38 @@ def sign_in(
     return token
 
 
-def headers(data: Path) -> dict[str, str]:
+def bombos_url(server_url: str) -> str:
+    """The Bombos URL the plugin's MCP server ``server_url`` was built from (``.mcp.json``);
+    empty for any other address."""
+    for door in DOORS:
+        if server_url.endswith(door):
+            return server_url[: -len(door)]
+    return ""
+
+
+def headers(data: Path, server_url: str) -> dict[str, str]:
     """The MCP servers' headers: the token the hooks send, else none (Claude Code then signs
-    the server in itself). The helper gets no plugin options, so the configured token comes
-    from the connection file a hook keeps current."""
+    the server in itself, which the desktop app refuses over http).
+
+    Claude Code hands a plugin's helper no plugin options and no ``env`` block, and connects
+    the servers before any hook ran on a fresh install (Claude Code 2.1.340, issue 1436). What
+    it does hand over is the server's URL, so the Bombos URL comes from there and the sign-in
+    kept for it is found without a hook. A configured token is known only from the connection
+    file a hook keeps, so it counts once a session started, and only for the same Bombos."""
     kept = _read_json(data / CONNECTION_FILE)
-    url = str(kept.get("url") or "")
-    token = (
-        # The hook keeps the option, else BOMBOS_TOKEN, here: the same order it sends them in.
-        str(kept.get("token") or "") or os.environ.get("BOMBOS_TOKEN") or stored_token(data, url)
-    ).strip()
+    kept_url = str(kept.get("url") or "")
+    url = bombos_url(server_url) or kept_url
+    configured = str(kept.get("token") or "") if _same(kept_url) == _same(url) else ""
+    # The hook sends the option, else BOMBOS_TOKEN, else the sign-in: the same order here.
+    token = (configured or os.environ.get("BOMBOS_TOKEN") or stored_token(data, url)).strip()
     return {"Authorization": f"Bearer {token}"} if token else {}
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--headers":
-        print(json.dumps(headers(Path(sys.argv[2]))))
+        print(
+            json.dumps(headers(Path(sys.argv[2]), os.environ.get("CLAUDE_CODE_MCP_SERVER_URL", "")))
+        )
         sys.exit(0)
     print("usage: bombos_signin.py --headers <plugin data folder>", file=sys.stderr)
     sys.exit(2)
